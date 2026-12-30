@@ -30,6 +30,9 @@ button,input,select{font:inherit;color:inherit}
 label{display:block;font-size:.9rem;color:var(--muted)}
 input[type=number],select{width:100%;height:44px;margin-top:4px;padding:0 12px;background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:6px;font-size:1rem;font-variant-numeric:tabular-nums}
 .fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:20px}
+.fields.two{grid-template-columns:1fr 1fr}
+.panel .made{margin-top:12px;color:var(--muted)}
+.panel .made b{color:var(--text)}
 .check{display:flex;gap:10px;align-items:flex-start;color:var(--text);font-size:1rem;margin:16px 0 0;cursor:pointer}
 .check input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--buy)}
 
@@ -70,6 +73,7 @@ summary{padding:12px 0;cursor:pointer;font-weight:600}
 
 @media(max-width:620px){
   .fields{grid-template-columns:1fr}
+  .fields.two{grid-template-columns:1fr 1fr}
   .stock{grid-template-columns:1fr 1fr}
   .row{grid-template-columns:1fr 1fr}
   .row .tier,.row output{grid-column:1/-1}
@@ -87,8 +91,11 @@ summary{padding:12px 0;cursor:pointer;font-weight:600}
   </div>
 
   <section id="view-c" role="tabpanel" aria-labelledby="tab-c">
-    <p class="muted" style="margin-bottom:16px">Escribe los lingotes o el mineral que tienes: la otra casilla te dice cuánto necesitas.</p>
-    <div id="conv"></div>
+    <div class="fields two">
+      <label>Tengo<input type="number" min="0" step="1" inputmode="numeric" id="have" value="65"></label>
+      <label>De este material<select id="what"></select></label>
+    </div>
+    <div id="conv" aria-live="polite"></div>
   </section>
 
   <section id="view-a" role="tabpanel" aria-labelledby="tab-a">
@@ -193,17 +200,10 @@ $('rows').innerHTML = TIERS.map(t => `<div class="row">${tier('ore', t)}
   ${numInput('bo'+t, `Mineral T${t} que tengo`)}${numInput('bb'+(t-1), `Lingotes T${t-1} que tengo`)}
   <output id="out${t}"></output></div>`).join('');
 $('bo4').value = 200;
-$('conv').innerHTML = TIERS.map(t => `<div class="row">${tier('bar', t)}
-  ${numInput('cb'+t, `Lingotes T${t-1}`)}${numInput('co'+t, `Mineral T${t}`)}
-  <output id="cout${t}"></output></div>`).join('');
-$('cb4').value = 100; $('co4').value = 200;
-
-function syncPair(el) {
-  const m = /^c([bo])(\d)$/.exec(el.id);
-  if (!m) return;
-  const t = +m[2], other = $((m[1] === 'b' ? 'co' : 'cb') + t);
-  other.value = el.value === '' ? '' : m[1] === 'b' ? oreFor(t, int(el)) : barsFor(t, int(el));
-}
+$('what').innerHTML = `<optgroup label="Lingotes">${[3,4,5,6,7].map(t => `<option value="b${t}">Lingotes T${t}</option>`).join('')}</optgroup>`
+  + `<optgroup label="Mineral">${TIERS.map(t => `<option value="o${t}">Mineral T${t}</option>`).join('')}</optgroup>`;
+$('what').value = 'b4';
+const panel = (title, items, note) => `<div class="panel"><h2>${title}</h2>${list(items)}<p class="made">${note}</p></div>`;
 
 function fillStart(keep) {
   const target = +$('target').value, opts = [];
@@ -217,12 +217,23 @@ function render() {
   document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', +c.dataset.rate === pct));
 
   // Conversión
-  for (const t of TIERS) {
-    const o = int($('co'+t)), n = int($('cb'+t)), made = down(n / (1 - r)), left = o - oreFor(t, n);
-    $('cout'+t).innerHTML = !o && !n ? `${RECIPE[t]} minerales T${t} y 1 lingote T${t-1} por cada lingote.`
-      : (made ? `Obtienes <b>${plural(made, 'lingote')} T${t}</b>.` : `No alcanza para un lingote T${t}.`)
-        + (left > 0 ? ` ${left === 1 ? 'Sobra' : 'Sobran'} ${plural(left, 'mineral')}.` : '');
+  const have = int($('have')), kind = $('what').value[0], lv = +$('what').value[1];
+  let html = '';
+  if (!have) html = '<p class="muted">Escribe la cantidad que tienes.</p>';
+  else if (kind === 'o') {
+    const need = barsFor(lv, have), left = have - oreFor(lv, need);
+    const rest = left ? ` ${left === 1 ? 'Sobra' : 'Sobran'} ${plural(left, 'mineral')} T${lv}.` : '';
+    html = need ? panel(`Para fundirlo en lingotes T${lv} te faltan`, [['bar', lv-1, need]],
+        `Obtienes <b>${plural(down(need / (1 - r)), 'lingote')} T${lv}</b>.${rest}`)
+      : `<p class="muted">No alcanza: cada lingote T${lv} lleva ${RECIPE[lv]} minerales T${lv}.</p>`;
+  } else {
+    if (lv < 7) html += panel(`Para convertirlos en lingotes T${lv+1} te faltan`, [['ore', lv+1, oreFor(lv+1, have)]],
+      `Obtienes <b>${plural(down(have / (1 - r)), 'lingote')} T${lv+1}</b>.`);
+    if (lv > 3) html += panel(`Para fabricar ${plural(have, 'lingote')} T${lv} se necesitan`,
+      [['ore', lv, up(oreFor(lv, have) * (1 - r))], ['bar', lv-1, up(have * (1 - r))]],
+      `Receta: ${RECIPE[lv]} minerales T${lv} y 1 lingote T${lv-1} por cada lingote T${lv}.`);
   }
+  $('conv').innerHTML = html;
 
   // Quiero lingotes
   const target = +$('target').value, start = +$('start').value, ore = {}, bars = {};
@@ -283,7 +294,7 @@ document.querySelectorAll('input,select').forEach(e => {
 });
 fillStart(saved.start);
 
-document.addEventListener('input', e => { if (e.target.id === 'target') fillStart($('start').value); syncPair(e.target); render(); });
+document.addEventListener('input', e => { if (e.target.id === 'target') fillStart($('start').value); render(); });
 $('tab-c').onclick = () => show('c');
 $('tab-a').onclick = () => show('a');
 $('tab-b').onclick = () => show('b');
