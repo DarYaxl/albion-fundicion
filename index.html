@@ -31,7 +31,10 @@ input[type=number]{width:100%;height:44px;margin-top:4px;padding:0 12px;backgrou
 
 .bonus{background:var(--panel);border-radius:8px;padding:20px;margin-bottom:24px}
 .bonus .fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:end;margin-bottom:16px}
+.focus{display:flex;align-items:center;gap:10px;height:44px;color:var(--text);font-size:1rem;font-weight:600;cursor:pointer}
+.focus input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--accent)}
 .bonus b{color:var(--accent);font-size:1.25rem;font-variant-numeric:tabular-nums}
+.bonus .sums{display:flex;flex-wrap:wrap;gap:4px 32px}
 .bonus .muted{margin-top:4px}
 
 .pick{border:0;padding:0;margin:0 0 20px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -41,7 +44,7 @@ input[type=number]{width:100%;height:44px;margin-top:4px;padding:0 12px;backgrou
 .pick label:has(:checked){border-color:var(--accent);background:var(--panel)}
 .pick input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
 
-.conv{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 20px;align-items:end;padding:16px 0;border-top:1px solid var(--line)}
+.conv{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:6px 20px;align-items:end;padding:16px 0;border-top:1px solid var(--line)}
 .tier{font-weight:600;font-size:1rem;color:var(--text);white-space:nowrap}
 .ico{display:inline-block;width:22px;height:16px;margin-right:8px;vertical-align:-3px;background:var(--c)}
 .ico.bar{clip-path:polygon(18% 0,82% 0,100% 100%,0 100%)}
@@ -74,10 +77,13 @@ input[type=number]{width:100%;height:44px;margin-top:4px;padding:0 12px;backgrou
       <div class="fields">
         <label>Bono base (%)<input type="number" min="0" step="1" inputmode="decimal" id="b-base" value="18"></label>
         <label>Bono de refinar (%)<input type="number" min="0" step="1" inputmode="decimal" id="b-city" value="40"></label>
-        <label>Otro bono (%)<input type="number" min="0" step="1" inputmode="decimal" id="b-extra" placeholder="0"></label>
+        <label class="focus"><input type="checkbox" id="focus">Usar foco</label>
       </div>
-      <p>Producción total: <b id="total"></b></p>
-      <p class="muted">Equivale a un retorno del <span id="rrr"></span>. El resultado es un promedio y supone que vuelves a fundir los materiales que te devuelve el juego hasta agotarlos.</p>
+      <div class="sums">
+        <p>Devolución de recursos: <b id="rrr"></b></p>
+        <p>Producción total: <b id="total"></b></p>
+      </div>
+      <p class="muted">Son el mismo bono visto de dos formas: si vuelves a fundir lo que te devuelve el juego hasta agotarlo, llegas a la producción total. Los resultados son un promedio.</p>
     </div>
 
     <fieldset class="pick">
@@ -94,6 +100,7 @@ input[type=number]{width:100%;height:44px;margin-top:4px;padding:0 12px;backgrou
 // Minerales por lingote; desde T3 cada receta lleva además 1 lingote del tier anterior.
 const RECIPE = {2:1, 3:2, 4:2, 5:3, 6:4, 7:5};
 const TIERS = [2,3,4,5,6,7];
+const FOCUS = 59; // bono de producción del foco: 18 + 40 + 59 = 117 % -> devolución 53,9 %
 const KEY = 'albion-fundicion';
 
 const $ = id => document.getElementById(id);
@@ -120,7 +127,7 @@ function render() {
   $('bonus').hidden = !refine;
   for (const k of ['b','o']) $('conv-'+k).hidden = !$('kind-'+k).checked;
 
-  const bonus = pct('b-base') + pct('b-city') + pct('b-extra');
+  const bonus = pct('b-base') + pct('b-city') + ($('focus').checked ? FOCUS : 0);
   $('total').textContent = fmt(100 + bonus, 1) + ' %';
   $('rrr').textContent = fmt(100 * bonus / (100 + bonus), 1) + ' %';
 
@@ -128,9 +135,15 @@ function render() {
   const made = (t, n, left) => {
     const extra = refine ? Math.floor(n * bonus / 100 + 1e-9) : 0;
     const notes = [];
-    if (refine) notes.push(`${fmt(n)} de la receta + ${fmt(extra)} por el bono`);
-    if (left) notes.push(`${left === 1 ? 'sobra 1 mineral' : `sobran ${left} minerales`}`);
-    return `<span>Obtienes <b>${bars(n + extra)} T${t}</b></span>` + notes.map(x => `<small>${x}</small>`).join('');
+    if (refine) {
+      const back = q => Math.floor(q * bonus / (100 + bonus) + 1e-9);
+      const ore = back(n * RECIPE[t]), bar = t > 2 ? back(n) : 0;
+      notes.push(`1.ª fundición: ${bars(n)}`);
+      notes.push(`Te devuelve ${fmt(ore)} ${ore === 1 ? 'mineral' : 'minerales'} T${t}` + (t > 2 ? ` y ${bars(bar)} T${t-1}` : ''));
+      notes.push(`Al refundir lo devuelto: +${fmt(extra)}`);
+    }
+    if (left) notes.push(`${left === 1 ? 'Sobra 1 mineral' : `Sobran ${left} minerales`}`);
+    return `<span>Obtienes ${refine ? 'en total ' : ''}<b>${bars(n + extra)} T${t}</b></span>` + notes.map(x => `<small>${x}</small>`).join('');
   };
 
   for (const t of TIERS) {
@@ -145,7 +158,7 @@ function render() {
   }
 
   const d = {tab};
-  document.querySelectorAll('input').forEach(e => d[e.id] = e.type === 'radio' ? e.checked : e.value);
+  document.querySelectorAll('input').forEach(e => d[e.id] = /radio|checkbox/.test(e.type) ? e.checked : e.value);
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch {}
 }
 
@@ -153,7 +166,7 @@ let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
 document.querySelectorAll('input').forEach(e => {
   if (!(e.id in saved)) return;
-  if (e.type === 'radio') e.checked = saved[e.id]; else e.value = saved[e.id];
+  if (/radio|checkbox/.test(e.type)) e.checked = saved[e.id]; else e.value = saved[e.id];
 });
 if (saved.tab === 'r') tab = 'r';
 
