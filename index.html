@@ -30,9 +30,19 @@ button,input,select{font:inherit;color:inherit}
 label{display:block;font-size:.9rem;color:var(--muted)}
 input[type=number],select{width:100%;height:44px;margin-top:4px;padding:0 12px;background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:6px;font-size:1rem;font-variant-numeric:tabular-nums}
 .fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:20px}
-.fields.two{grid-template-columns:1fr 1fr}
-.panel .made{margin-top:12px;color:var(--muted)}
-.panel .made b{color:var(--text)}
+.pick{border:0;padding:0;margin:0 0 20px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pick legend{font-size:1.1rem;font-weight:600;margin-bottom:12px;padding:0}
+.pick label{display:flex;align-items:center;gap:10px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;color:var(--text);font-size:1rem;font-weight:600;cursor:pointer}
+.pick label:hover{border-color:var(--muted)}
+.pick label:has(:checked){border-color:var(--buy);background:var(--panel)}
+.pick input{width:18px;height:18px;margin:0;accent-color:var(--buy)}
+.conv{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 20px;padding:16px 0;border-top:1px solid var(--line)}
+.conv{align-items:end}
+.conv .tier{display:inline;color:var(--text);font-size:1rem}
+.conv .ico{display:inline-block;margin-right:8px;vertical-align:-3px}
+.conv .num{display:block;margin-top:4px;line-height:44px}
+.conv .made{align-self:end;line-height:44px;color:var(--muted)}
+.conv .made b{color:var(--text)}
 .check{display:flex;gap:10px;align-items:flex-start;color:var(--text);font-size:1rem;margin:16px 0 0;cursor:pointer}
 .check input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--buy)}
 
@@ -73,7 +83,8 @@ summary{padding:12px 0;cursor:pointer;font-weight:600}
 
 @media(max-width:620px){
   .fields{grid-template-columns:1fr}
-  .fields.two{grid-template-columns:1fr 1fr}
+  .conv{grid-template-columns:1fr 1fr}
+  .conv .made{grid-column:1/-1;line-height:1.5}
   .stock{grid-template-columns:1fr 1fr}
   .row{grid-template-columns:1fr 1fr}
   .row .tier,.row output{grid-column:1/-1}
@@ -91,11 +102,13 @@ summary{padding:12px 0;cursor:pointer;font-weight:600}
   </div>
 
   <section id="view-c" role="tabpanel" aria-labelledby="tab-c">
-    <div class="fields two">
-      <label>Tengo<input type="number" min="0" step="1" inputmode="numeric" id="have" value="65"></label>
-      <label>De este material<select id="what"></select></label>
-    </div>
-    <div id="conv" aria-live="polite"></div>
+    <fieldset class="pick">
+      <legend>¿Qué tienes?</legend>
+      <label><input type="radio" name="kind" id="kind-b">Lingotes</label>
+      <label><input type="radio" name="kind" id="kind-o">Minerales</label>
+    </fieldset>
+    <div id="conv-b" hidden></div>
+    <div id="conv-o" hidden></div>
   </section>
 
   <section id="view-a" role="tabpanel" aria-labelledby="tab-a">
@@ -200,10 +213,12 @@ $('rows').innerHTML = TIERS.map(t => `<div class="row">${tier('ore', t)}
   ${numInput('bo'+t, `Mineral T${t} que tengo`)}${numInput('bb'+(t-1), `Lingotes T${t-1} que tengo`)}
   <output id="out${t}"></output></div>`).join('');
 $('bo4').value = 200;
-$('what').innerHTML = `<optgroup label="Lingotes">${[3,4,5,6,7].map(t => `<option value="b${t}">Lingotes T${t}</option>`).join('')}</optgroup>`
-  + `<optgroup label="Mineral">${TIERS.map(t => `<option value="o${t}">Mineral T${t}</option>`).join('')}</optgroup>`;
-$('what').value = 'b4';
-const panel = (title, items, note) => `<div class="panel"><h2>${title}</h2>${list(items)}<p class="made">${note}</p></div>`;
+const convRow = (have, haveT, need, needT, id) => `<div class="conv">
+  <label>${tier(have, haveT)} que tengo<input type="number" min="0" step="1" inputmode="numeric" id="${id}" placeholder="0"></label>
+  <div>${tier(need, needT)} <span class="muted">que necesito</span><output class="num" id="${id}-need" for="${id}"></output></div>
+  <output class="made" id="${id}-made" for="${id}"></output></div>`;
+$('conv-b').innerHTML = [3,4,5,6].map(t => convRow('bar', t, 'ore', t+1, 'hb'+t)).join('');
+$('conv-o').innerHTML = TIERS.map(t => convRow('ore', t, 'bar', t-1, 'ho'+t)).join('');
 
 function fillStart(keep) {
   const target = +$('target').value, opts = [];
@@ -217,23 +232,17 @@ function render() {
   document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', +c.dataset.rate === pct));
 
   // Conversión
-  const have = int($('have')), kind = $('what').value[0], lv = +$('what').value[1];
-  let html = '';
-  if (!have) html = '<p class="muted">Escribe la cantidad que tienes.</p>';
-  else if (kind === 'o') {
-    const need = barsFor(lv, have), left = have - oreFor(lv, need);
-    const rest = left ? ` ${left === 1 ? 'Sobra' : 'Sobran'} ${plural(left, 'mineral')} T${lv}.` : '';
-    html = need ? panel(`Para fundirlo en lingotes T${lv} te faltan`, [['bar', lv-1, need]],
-        `Obtienes <b>${plural(down(need / (1 - r)), 'lingote')} T${lv}</b>.${rest}`)
-      : `<p class="muted">No alcanza: cada lingote T${lv} lleva ${RECIPE[lv]} minerales T${lv}.</p>`;
-  } else {
-    if (lv < 7) html += panel(`Para convertirlos en lingotes T${lv+1} te faltan`, [['ore', lv+1, oreFor(lv+1, have)]],
-      `Obtienes <b>${plural(down(have / (1 - r)), 'lingote')} T${lv+1}</b>.`);
-    if (lv > 3) html += panel(`Para fabricar ${plural(have, 'lingote')} T${lv} se necesitan`,
-      [['ore', lv, up(oreFor(lv, have) * (1 - r))], ['bar', lv-1, up(have * (1 - r))]],
-      `Receta: ${RECIPE[lv]} minerales T${lv} y 1 lingote T${lv-1} por cada lingote T${lv}.`);
+  for (const k of ['b','o']) $('conv-'+k).hidden = !$('kind-'+k).checked;
+  for (const t of TIERS) {
+    const made = n => `Obtienes <b>${plural(down(n / (1 - r)), 'lingote')} T${t}</b>`;
+    const barsHave = int($('hb'+(t-1))), oreHave = int($('ho'+t));
+    $(`hb${t-1}-need`).textContent = fmt(oreFor(t, barsHave));
+    $(`hb${t-1}-made`).innerHTML = barsHave ? made(barsHave) : '';
+    const need = barsFor(t, oreHave), left = oreHave - oreFor(t, need);
+    $(`ho${t}-need`).textContent = fmt(need);
+    $(`ho${t}-made`).innerHTML = !oreHave ? '' : !need ? `Mínimo ${RECIPE[t]} minerales`
+      : made(need) + (left ? ` (${left === 1 ? 'sobra' : 'sobran'} ${left})` : '');
   }
-  $('conv').innerHTML = html;
 
   // Quiero lingotes
   const target = +$('target').value, start = +$('start').value, ore = {}, bars = {};
@@ -283,14 +292,14 @@ let view = 'c', ready = false;
 function save() {
   if (!ready) return;
   const d = {tab: view};
-  document.querySelectorAll('input,select').forEach(e => d[e.id] = e.type === 'checkbox' ? e.checked : e.value);
+  document.querySelectorAll('input,select').forEach(e => d[e.id] = /checkbox|radio/.test(e.type) ? e.checked : e.value);
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch {}
 }
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
 document.querySelectorAll('input,select').forEach(e => {
   if (e.id === 'start' || !(e.id in saved)) return;
-  if (e.type === 'checkbox') e.checked = saved[e.id]; else e.value = saved[e.id];
+  if (/checkbox|radio/.test(e.type)) e.checked = saved[e.id]; else e.value = saved[e.id];
 });
 fillStart(saved.start);
 
