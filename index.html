@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora de fundición · Albion Online</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#1b2027; --panel:#242b34; --field:#171b21; --line:#3a4451;
+  --text:#edf0f3; --muted:#a5b0bd; --buy:#f0a24a;
+  --t3:#6fae5c; --t4:#5b9bd5; --t5:#d8604f; --t6:#e58a3a; --t7:#e8cf4e;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 16px 56px}
+h1{font-size:1.75rem;line-height:1.2;margin:0 0 20px;text-wrap:balance}
+h2{font-size:1.1rem;margin:0 0 12px}
+p{margin:0}
+.muted{color:var(--muted);font-size:.9rem}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--buy);outline-offset:2px}
+
+.tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);margin-bottom:24px}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 8px;color:var(--muted);cursor:pointer;font-weight:600}
+.tabs button:hover{color:var(--text)}
+.tabs button[aria-selected=true]{color:var(--text);border-color:var(--buy)}
+
+label{display:block;font-size:.9rem;color:var(--muted)}
+input[type=number],select{width:100%;height:44px;margin-top:4px;padding:0 12px;background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:6px;font-size:1rem;font-variant-numeric:tabular-nums}
+.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:20px}
+.check{display:flex;gap:10px;align-items:flex-start;color:var(--text);font-size:1rem;margin:16px 0 0;cursor:pointer}
+.check input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--buy)}
+
+details{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:24px}
+summary{padding:12px 0;cursor:pointer;font-weight:600}
+.stock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-bottom:16px}
+
+.tier{display:inline-flex;align-items:center;gap:8px;font-weight:600;white-space:nowrap}
+.ico{width:22px;height:16px;flex:none;background:var(--c)}
+.ico.bar{clip-path:polygon(18% 0,82% 0,100% 100%,0 100%)}
+.ico.ore{height:19px;clip-path:polygon(30% 0,72% 8%,100% 45%,84% 100%,22% 94%,0 48%)}
+
+.panel{background:var(--panel);border-radius:8px;padding:20px;margin-bottom:24px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px}
+.head h2{margin:0}
+.copy{background:none;border:1px solid var(--line);border-radius:6px;padding:7px 14px;cursor:pointer;font-size:.9rem}
+.copy:hover{border-color:var(--muted)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border:0;padding-bottom:0}
+.num{font-size:1.4rem;font-weight:700;color:var(--buy);font-variant-numeric:tabular-nums}
+.empty{padding:12px 0 0;color:var(--muted)}
+
+.steps{margin:0;padding-left:22px}
+.steps li{padding:5px 0}
+
+.row{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:16px;align-items:end;padding:16px 0;border-top:1px solid var(--line)}
+.row .tier{align-self:center}
+.row output{grid-column:2/-1;color:var(--muted);font-size:.95rem}
+.row output b{color:var(--text)}
+
+.rate{margin-top:32px}
+.rate .line{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}
+.rate .line label{width:130px}
+.chip{height:44px;background:none;border:1px solid var(--line);border-radius:6px;padding:0 12px;cursor:pointer;font-size:.9rem}
+.chip:hover{border-color:var(--muted)}
+.chip[aria-pressed=true]{border-color:var(--buy);color:var(--buy)}
+
+@media(max-width:620px){
+  .fields{grid-template-columns:1fr}
+  .stock{grid-template-columns:1fr 1fr}
+  .row{grid-template-columns:1fr 1fr}
+  .row .tier,.row output{grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>Calculadora de fundición de Albion</h1>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-a" aria-controls="view-a">Quiero lingotes</button>
+    <button role="tab" id="tab-b" aria-controls="view-b">Tengo mineral</button>
+  </div>
+
+  <section id="view-a" role="tabpanel" aria-labelledby="tab-a">
+    <div class="fields">
+      <label>Lingotes a fabricar<input type="number" min="0" step="1" inputmode="numeric" id="qty" value="100"></label>
+      <label>Nivel del lingote<select id="target"></select></label>
+      <label>Compro lingotes de nivel<select id="start"></select></label>
+    </div>
+    <details>
+      <summary>Descontar lo que ya tengo</summary>
+      <div class="stock" id="stock"></div>
+    </details>
+    <div class="panel">
+      <div class="head"><h2>Tienes que comprar</h2><button class="copy" data-list="buy-a">Copiar lista</button></div>
+      <div id="buy-a" aria-live="polite"></div>
+    </div>
+    <h2>Funde en este orden</h2>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <section id="view-b" role="tabpanel" aria-labelledby="tab-b">
+    <div id="rows"></div>
+    <label class="check"><input type="checkbox" id="chain" checked>
+      <span>Usar los lingotes que voy fundiendo para el nivel siguiente</span></label>
+    <div class="panel" style="margin-top:24px">
+      <div class="head"><h2>Tienes que comprar</h2><button class="copy" data-list="buy-b">Copiar lista</button></div>
+      <div id="buy-b" aria-live="polite"></div>
+    </div>
+    <h2>Al terminar te quedan</h2>
+    <div id="final"></div>
+  </section>
+
+  <section class="rate">
+    <h2>Tasa de retorno de recursos</h2>
+    <p class="muted">Es el porcentaje de materiales que el juego te devuelve al fundir. Copia el que muestra la fundición, o deja 0 para usar las recetas tal cual. Con retorno, el resultado es un promedio estimado.</p>
+    <div class="line">
+      <label>Retorno (%)<input type="number" min="0" max="90" step="0.1" inputmode="decimal" id="rate" value="0"></label>
+      <button class="chip" data-rate="0">Sin retorno</button>
+      <button class="chip" data-rate="15.2">Ciudad 15,2</button>
+      <button class="chip" data-rate="36.7">Ciudad con bono 36,7</button>
+      <button class="chip" data-rate="43.5">Con foco 43,5</button>
+      <button class="chip" data-rate="53.9">Bono y foco 53,9</button>
+    </div>
+  </section>
+</main>
+
+<script>
+/*CALC*/
+// Mineral necesario por lingote; cada receta usa además 1 lingote del nivel anterior.
+const RECIPE = {4:2, 5:3, 6:4, 7:5};
+const TIERS = [4,5,6,7];
+const up = x => Math.ceil(x - 1e-9), down = x => Math.floor(x + 1e-9);
+
+function planBars({qty, target, start, ore, bars, r}) {
+  const steps = [], buyOre = {};
+  let crafts = qty, buyBars = 0;
+  for (let t = target; t > start; t--) {
+    const needOre = up(crafts * RECIPE[t] * (1 - r));
+    const needBars = up(crafts * (1 - r));
+    buyOre[t] = Math.max(0, needOre - (ore[t] || 0));
+    const missing = Math.max(0, needBars - (bars[t-1] || 0));
+    if (crafts) steps.unshift({t, crafts, needOre, needBars});
+    if (t - 1 === start) buyBars = missing; else crafts = missing;
+  }
+  return {steps, buyOre, buyBars};
+}
+
+function planOre({ore, bars, chain, r}) {
+  const res = {}, stock = {};
+  for (let t = 3; t <= 7; t++) stock[t] = bars[t] || 0;
+  for (const t of TIERS) {
+    const have = ore[t] || 0;
+    const crafts = down(have / (RECIPE[t] * (1 - r)));
+    const need = up(crafts * (1 - r));
+    const avail = chain ? stock[t-1] : (bars[t-1] || 0);
+    const used = Math.min(avail, need);
+    stock[t-1] -= used;
+    stock[t] += crafts;
+    res[t] = {crafts, need, used, buy: need - used,
+              left: Math.max(0, have - up(crafts * RECIPE[t] * (1 - r)))};
+  }
+  return {res, stock};
+}
+/*END*/
+
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('es', {useGrouping:'always'});
+const int = el => Math.max(0, Math.floor(Number(el.value) || 0));
+const plural = (n, w) => `${fmt(n)} ${w}${n === 1 ? '' : (w === 'mineral' ? 'es' : 's')}`;
+const tier = (kind, t) => `<span class="tier" style="--c:var(--t${t})"><i class="ico ${kind}"></i>${kind === 'ore' ? 'Mineral' : 'Lingote'} T${t}</span>`;
+const list = items => `<ul class="list">${items.map(([k,t,n]) => `<li>${tier(k,t)}<span class="num">${fmt(n)}</span></li>`).join('')}</ul>`;
+const numInput = (id, label) => `<label>${label}<input type="number" min="0" step="1" inputmode="numeric" id="${id}" placeholder="0"></label>`;
+
+$('target').innerHTML = TIERS.map(t => `<option value="${t}">T${t}</option>`).join('');
+$('target').value = 7;
+$('stock').innerHTML = TIERS.map(t => numInput('ao'+t, `Mineral T${t}`)).join('')
+  + [3,4,5,6].map(t => numInput('ab'+t, `Lingotes T${t}`)).join('');
+$('rows').innerHTML = TIERS.map(t => `<div class="row">${tier('ore', t)}
+  ${numInput('bo'+t, `Mineral T${t} que tengo`)}${numInput('bb'+(t-1), `Lingotes T${t-1} que tengo`)}
+  <output id="out${t}"></output></div>`).join('');
+$('bo4').value = 200;
+
+function fillStart(keep) {
+  const target = +$('target').value, opts = [];
+  for (let t = 3; t < target; t++) opts.push(`<option value="${t}">T${t}${t === target - 1 ? ' (solo un paso)' : ''}</option>`);
+  $('start').innerHTML = opts.join('');
+  $('start').value = Math.min(+keep || 3, target - 1);
+}
+
+function render() {
+  const pct = Math.min(90, Math.max(0, Number($('rate').value) || 0)), r = pct / 100;
+  document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', +c.dataset.rate === pct));
+
+  // Quiero lingotes
+  const target = +$('target').value, start = +$('start').value, ore = {}, bars = {};
+  for (const t of TIERS) { ore[t] = int($('ao'+t)); bars[t-1] = int($('ab'+(t-1))); }
+  // Solo intervienen los niveles entre el lingote comprado y el objetivo.
+  document.querySelectorAll('#stock input').forEach(i => {
+    const t = +i.id[2], used = i.id[1] === 'o' ? t > start && t <= target : t >= start && t < target;
+    i.parentElement.hidden = !used;
+  });
+  const qty = int($('qty')), a = planBars({qty, target, start, ore, bars, r});
+  const buyA = [['bar', start, a.buyBars], ...Object.keys(a.buyOre).map(t => ['ore', +t, a.buyOre[t]])].filter(i => i[2]);
+  $('buy-a').innerHTML = buyA.length ? list(buyA)
+    : `<p class="empty">${qty ? 'Nada: con lo que tienes te alcanza.' : 'Escribe cuántos lingotes quieres fabricar.'}</p>`;
+  $('steps').innerHTML = a.steps.map(s =>
+    `<li><b>${plural(s.crafts, 'lingote')} T${s.t}</b> con ${plural(s.needOre, 'mineral')} T${s.t} y ${plural(s.needBars, 'lingote')} T${s.t-1}</li>`).join('')
+    || '<li class="muted">Sin pasos todavía.</li>';
+
+  // Tengo mineral
+  const oreB = {}, barsB = {};
+  for (const t of TIERS) { oreB[t] = int($('bo'+t)); barsB[t-1] = int($('bb'+(t-1))); }
+  const b = planOre({ore: oreB, bars: barsB, chain: $('chain').checked, r});
+  for (const t of TIERS) {
+    const x = b.res[t];
+    $('out'+t).innerHTML = !oreB[t] ? '' : !x.crafts ? `No alcanza para un lingote T${t}.`
+      : `Fundes <b>${plural(x.crafts, 'lingote')} T${t}</b>. Usa ${plural(x.need, 'lingote')} T${t-1}: ${fmt(x.used)} tuyos y <b>${fmt(x.buy)} por comprar</b>.`
+        + (x.left ? ` ${x.left === 1 ? 'Sobra' : 'Sobran'} ${plural(x.left, 'mineral')}.` : '');
+  }
+  const buyB = TIERS.filter(t => b.res[t].buy).map(t => ['bar', t-1, b.res[t].buy]);
+  const any = TIERS.some(t => b.res[t].crafts);
+  $('buy-b').innerHTML = buyB.length ? list(buyB)
+    : `<p class="empty">${any ? 'Nada: tus lingotes alcanzan para todo el mineral.' : 'Escribe cuánto mineral tienes.'}</p>`;
+  const fin = [3,4,5,6,7].filter(t => b.stock[t]).map(t => ['bar', t, b.stock[t]]);
+  $('final').innerHTML = fin.length ? list(fin) : '<p class="muted">Ningún lingote todavía.</p>';
+  save();
+}
+
+function show(v) {
+  for (const k of ['a','b']) {
+    $('view-'+k).hidden = k !== v;
+    $('tab-'+k).setAttribute('aria-selected', k === v);
+  }
+  view = v; save();
+}
+
+const KEY = 'albion-fundicion';
+let view = 'a', ready = false;
+function save() {
+  if (!ready) return;
+  const d = {view};
+  document.querySelectorAll('input,select').forEach(e => d[e.id] = e.type === 'checkbox' ? e.checked : e.value);
+  try { localStorage.setItem(KEY, JSON.stringify(d)); } catch {}
+}
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+document.querySelectorAll('input,select').forEach(e => {
+  if (e.id === 'start' || !(e.id in saved)) return;
+  if (e.type === 'checkbox') e.checked = saved[e.id]; else e.value = saved[e.id];
+});
+fillStart(saved.start);
+
+document.addEventListener('input', e => { if (e.target.id === 'target') fillStart($('start').value); render(); });
+$('tab-a').onclick = () => show('a');
+$('tab-b').onclick = () => show('b');
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => { $('rate').value = c.dataset.rate; render(); });
+document.querySelectorAll('.copy').forEach(b => b.onclick = async () => {
+  const text = [...$(b.dataset.list).querySelectorAll('li')].map(li => `${li.children[0].textContent}: ${li.children[1].textContent}`).join('\n');
+  let msg = 'Nada que copiar';
+  if (text) try { await navigator.clipboard.writeText(text); msg = 'Copiada'; } catch { msg = 'No se pudo copiar'; }
+  b.textContent = msg;
+  setTimeout(() => b.textContent = 'Copiar lista', 1500);
+});
+render();
+show(saved.view === 'b' || location.hash === '#mineral' ? 'b' : 'a');
+ready = true;
+</script>
+</body>
+</html>
