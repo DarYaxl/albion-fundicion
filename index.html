@@ -9,7 +9,7 @@
   color-scheme:dark;
   --bg:#1b2027; --panel:#242b34; --field:#171b21; --line:#3a4451;
   --text:#edf0f3; --muted:#a5b0bd; --accent:#f0a24a;
-  --t3:#6fae5c; --t4:#5b9bd5; --t5:#d8604f; --t6:#e58a3a; --t7:#e8cf4e;
+  --t2:#b08d68; --t3:#6fae5c; --t4:#5b9bd5; --t5:#d8604f; --t6:#e58a3a; --t7:#e8cf4e;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -47,6 +47,7 @@ input[type=number]{width:100%;height:44px;margin-top:4px;padding:0 12px;backgrou
 .ico.bar{clip-path:polygon(18% 0,82% 0,100% 100%,0 100%)}
 .ico.ore{height:19px;clip-path:polygon(30% 0,72% 8%,100% 45%,84% 100%,22% 94%,0 48%)}
 .need{display:block;margin-top:4px;line-height:44px;font-size:1.4rem;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.none{line-height:44px;color:var(--muted)}
 .made{min-height:44px;display:flex;flex-direction:column;justify-content:center;line-height:1.35;color:var(--muted)}
 .made b{color:var(--text)}
 .made small{font-size:.875rem}
@@ -90,9 +91,9 @@ input[type=number]{width:100%;height:44px;margin-top:4px;padding:0 12px;backgrou
 </main>
 
 <script>
-// Minerales por lingote; cada receta lleva además 1 lingote del tier anterior.
-const RECIPE = {4:2, 5:3, 6:4, 7:5};
-const TIERS = [4,5,6,7];
+// Minerales por lingote; desde T3 cada receta lleva además 1 lingote del tier anterior.
+const RECIPE = {2:1, 3:2, 4:2, 5:3, 6:4, 7:5};
+const TIERS = [2,3,4,5,6,7];
 const KEY = 'albion-fundicion';
 
 const $ = id => document.getElementById(id);
@@ -103,10 +104,11 @@ const bars = n => `${fmt(n)} ${n === 1 ? 'lingote' : 'lingotes'}`;
 const tier = (kind, t) => `<span class="tier" style="--c:var(--t${t})"><i class="ico ${kind}"></i>${kind === 'ore' ? 'Mineral' : 'Lingote'} T${t}</span>`;
 const row = (have, haveT, need, needT, id) => `<div class="conv">
   <label>${tier(have, haveT)} que tengo<input type="number" min="0" step="1" inputmode="numeric" id="${id}" placeholder="0"></label>
-  <div>${tier(need, needT)} <span class="muted">que necesito</span><output class="need" id="${id}-need" for="${id}"></output></div>
+  ${needT < 2 ? '<p class="none">No necesita lingotes</p>'
+    : `<div>${tier(need, needT)} <span class="muted">que necesito</span><output class="need" id="${id}-need" for="${id}"></output></div>`}
   <output class="made" id="${id}-made" for="${id}"></output></div>`;
 
-$('conv-b').innerHTML = TIERS.map(t => row('bar', t-1, 'ore', t, 'hb'+(t-1))).join('');
+$('conv-b').innerHTML = TIERS.slice(1).map(t => row('bar', t-1, 'ore', t, 'hb'+(t-1))).join('');
 $('conv-o').innerHTML = TIERS.map(t => row('ore', t, 'bar', t-1, 'ho'+t)).join('');
 
 let tab = 'c';
@@ -122,7 +124,7 @@ function render() {
   $('total').textContent = fmt(100 + bonus, 1) + ' %';
   $('rrr').textContent = fmt(100 * bonus / (100 + bonus), 1) + ' %';
 
-  // n = lingotes del tier anterior que entran al inicio
+  // n = fundiciones que permite el material inicial
   const made = (t, n, left) => {
     const extra = refine ? Math.floor(n * bonus / 100 + 1e-9) : 0;
     const notes = [];
@@ -132,11 +134,13 @@ function render() {
   };
 
   for (const t of TIERS) {
-    const b = 'hb'+(t-1), o = 'ho'+t, haveBars = int(b), haveOre = int(o);
-    $(b+'-need').textContent = fmt(haveBars * RECIPE[t]);
-    $(b+'-made').innerHTML = haveBars ? made(t, haveBars, 0) : '';
-    const n = Math.floor(haveOre / RECIPE[t]);
-    $(o+'-need').textContent = fmt(n);
+    const o = 'ho'+t, haveOre = int(o), n = Math.floor(haveOre / RECIPE[t]);
+    if (t > 2) {
+      const b = 'hb'+(t-1), haveBars = int(b);
+      $(b+'-need').textContent = fmt(haveBars * RECIPE[t]);
+      $(b+'-made').innerHTML = haveBars ? made(t, haveBars, 0) : '';
+      $(o+'-need').textContent = fmt(n);
+    }
     $(o+'-made').innerHTML = !haveOre ? '' : n ? made(t, n, haveOre % RECIPE[t]) : `Mínimo ${RECIPE[t]} minerales`;
   }
 
