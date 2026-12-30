@@ -22,7 +22,7 @@ p{margin:0}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--buy);outline-offset:2px}
 
-.tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);margin-bottom:24px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line);margin-bottom:24px}
 .tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 8px;color:var(--muted);cursor:pointer;font-weight:600}
 .tabs button:hover{color:var(--text)}
 .tabs button[aria-selected=true]{color:var(--text);border-color:var(--buy)}
@@ -81,9 +81,15 @@ summary{padding:12px 0;cursor:pointer;font-weight:600}
   <h1>Calculadora de fundición de Albion</h1>
 
   <div class="tabs" role="tablist">
+    <button role="tab" id="tab-c" aria-controls="view-c">Conversión</button>
     <button role="tab" id="tab-a" aria-controls="view-a">Quiero lingotes</button>
     <button role="tab" id="tab-b" aria-controls="view-b">Tengo mineral</button>
   </div>
+
+  <section id="view-c" role="tabpanel" aria-labelledby="tab-c">
+    <p class="muted" style="margin-bottom:16px">Escribe los lingotes o el mineral que tienes: la otra casilla te dice cuánto necesitas.</p>
+    <div id="conv"></div>
+  </section>
 
   <section id="view-a" role="tabpanel" aria-labelledby="tab-a">
     <div class="fields">
@@ -166,6 +172,9 @@ function planOre({ore, bars, chain, r}) {
   }
   return {res, stock};
 }
+// Conversión directa: los dos ingredientes van siempre en proporción 1 lingote : n minerales.
+const oreFor = (t, bars) => bars * RECIPE[t];
+const barsFor = (t, ore) => Math.floor(ore / RECIPE[t]);
 /*END*/
 
 const $ = id => document.getElementById(id);
@@ -184,6 +193,17 @@ $('rows').innerHTML = TIERS.map(t => `<div class="row">${tier('ore', t)}
   ${numInput('bo'+t, `Mineral T${t} que tengo`)}${numInput('bb'+(t-1), `Lingotes T${t-1} que tengo`)}
   <output id="out${t}"></output></div>`).join('');
 $('bo4').value = 200;
+$('conv').innerHTML = TIERS.map(t => `<div class="row">${tier('bar', t)}
+  ${numInput('cb'+t, `Lingotes T${t-1}`)}${numInput('co'+t, `Mineral T${t}`)}
+  <output id="cout${t}"></output></div>`).join('');
+$('cb4').value = 100; $('co4').value = 200;
+
+function syncPair(el) {
+  const m = /^c([bo])(\d)$/.exec(el.id);
+  if (!m) return;
+  const t = +m[2], other = $((m[1] === 'b' ? 'co' : 'cb') + t);
+  other.value = el.value === '' ? '' : m[1] === 'b' ? oreFor(t, int(el)) : barsFor(t, int(el));
+}
 
 function fillStart(keep) {
   const target = +$('target').value, opts = [];
@@ -195,6 +215,14 @@ function fillStart(keep) {
 function render() {
   const pct = Math.min(90, Math.max(0, Number($('rate').value) || 0)), r = pct / 100;
   document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', +c.dataset.rate === pct));
+
+  // Conversión
+  for (const t of TIERS) {
+    const o = int($('co'+t)), n = int($('cb'+t)), made = down(n / (1 - r)), left = o - oreFor(t, n);
+    $('cout'+t).innerHTML = !o && !n ? `${RECIPE[t]} minerales T${t} y 1 lingote T${t-1} por cada lingote.`
+      : (made ? `Obtienes <b>${plural(made, 'lingote')} T${t}</b>.` : `No alcanza para un lingote T${t}.`)
+        + (left > 0 ? ` ${left === 1 ? 'Sobra' : 'Sobran'} ${plural(left, 'mineral')}.` : '');
+  }
 
   // Quiero lingotes
   const target = +$('target').value, start = +$('start').value, ore = {}, bars = {};
@@ -232,7 +260,7 @@ function render() {
 }
 
 function show(v) {
-  for (const k of ['a','b']) {
+  for (const k of ['c','a','b']) {
     $('view-'+k).hidden = k !== v;
     $('tab-'+k).setAttribute('aria-selected', k === v);
   }
@@ -240,10 +268,10 @@ function show(v) {
 }
 
 const KEY = 'albion-fundicion';
-let view = 'a', ready = false;
+let view = 'c', ready = false;
 function save() {
   if (!ready) return;
-  const d = {view};
+  const d = {tab: view};
   document.querySelectorAll('input,select').forEach(e => d[e.id] = e.type === 'checkbox' ? e.checked : e.value);
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch {}
 }
@@ -255,7 +283,8 @@ document.querySelectorAll('input,select').forEach(e => {
 });
 fillStart(saved.start);
 
-document.addEventListener('input', e => { if (e.target.id === 'target') fillStart($('start').value); render(); });
+document.addEventListener('input', e => { if (e.target.id === 'target') fillStart($('start').value); syncPair(e.target); render(); });
+$('tab-c').onclick = () => show('c');
 $('tab-a').onclick = () => show('a');
 $('tab-b').onclick = () => show('b');
 document.querySelectorAll('.chip').forEach(c => c.onclick = () => { $('rate').value = c.dataset.rate; render(); });
@@ -267,7 +296,7 @@ document.querySelectorAll('.copy').forEach(b => b.onclick = async () => {
   setTimeout(() => b.textContent = 'Copiar lista', 1500);
 });
 render();
-show(saved.view === 'b' || location.hash === '#mineral' ? 'b' : 'a');
+show(['a','b'].includes(saved.tab) ? saved.tab : 'c');
 ready = true;
 </script>
 </body>
