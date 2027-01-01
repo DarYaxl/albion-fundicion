@@ -9,7 +9,7 @@
   color-scheme:dark;
   --bg:#1b2027; --panel:#242b34; --field:#171b21; --line:#3a4451;
   --text:#edf0f3; --muted:#a5b0bd; --accent:#f0a24a;
-  --t2:#b08d68; --t3:#6fae5c; --t4:#5b9bd5; --t5:#d8604f; --t6:#e58a3a; --t7:#e8cf4e;
+  --t2:#b08d68; --t3:#6fae5c; --t4:#5b9bd5; --t5:#d8604f; --t6:#e58a3a; --t7:#e8cf4e; --t8:#dfe6ec;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -21,7 +21,7 @@ p{margin:0}
 button,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
-.tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);margin-bottom:24px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line);margin-bottom:24px}
 .tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 8px;color:var(--muted);cursor:pointer;font-weight:600}
 .tabs button:hover{color:var(--text)}
 .tabs button[aria-selected=true]{color:var(--text);border-color:var(--accent)}
@@ -55,7 +55,17 @@ input[type=number]{width:100%;height:44px;margin-top:4px;padding:0 12px;backgrou
 .made b{color:var(--text)}
 .made small{font-size:.875rem}
 
+.ico.wood{height:14px;clip-path:polygon(22% 0,100% 0,78% 100%,0 100%)}
+.ico.axe{height:20px;clip-path:polygon(0 12%,42% 0,42% 12%,58% 12%,58% 0,100% 12%,100% 62%,58% 50%,58% 100%,42% 100%,42% 50%,0 62%)}
+.intro{color:var(--muted);margin-bottom:20px;max-width:68ch}
+.intro b{color:var(--text)}
+.axerow{display:grid;grid-template-columns:repeat(3,1fr) 1.1fr 1.1fr;gap:6px 16px;align-items:end;padding:16px 0;border-top:1px solid var(--line)}
+.axerow h2{grid-column:1/-1;margin:0 0 4px;font-size:1rem}
+.axerow .made{grid-column:1/-1;min-height:0}
 @media(max-width:620px){
+  .axerow{grid-template-columns:repeat(6,1fr);gap:6px 10px}
+  .axerow label{grid-column:span 2}
+  .axerow .buy{grid-column:span 3}
   .conv{grid-template-columns:1fr 1fr}
   .made{grid-column:1/-1;min-height:0}
   .bonus{padding:16px}
@@ -65,11 +75,12 @@ input[type=number]{width:100%;height:44px;margin-top:4px;padding:0 12px;backgrou
 </head>
 <body>
 <main>
-  <h1>Calculadora de fundición de Albion</h1>
+  <h1>Calculadora de Albion: fundición y hachas</h1>
 
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-c" aria-controls="panel">Conversión</button>
     <button role="tab" id="tab-r" aria-controls="panel">Refinación</button>
+    <button role="tab" id="tab-h" aria-controls="axes">Hachas</button>
   </div>
 
   <section id="panel" role="tabpanel">
@@ -94,6 +105,11 @@ input[type=number]{width:100%;height:44px;margin-top:4px;padding:0 12px;backgrou
     <div id="conv-b" hidden></div>
     <div id="conv-o" hidden></div>
   </section>
+
+  <section id="axes" role="tabpanel" aria-labelledby="tab-h" hidden>
+    <p class="intro">Cada hacha lleva <b>16 lingotes</b> y <b>8 tablas</b> de su mismo tier. Escribe lo que tienes y verás qué comprar para gastarlo todo sin que sobre nada. Si buscas una cantidad concreta de hachas, escríbela también.</p>
+    <div id="axe-rows"></div>
+  </section>
 </main>
 
 <script>
@@ -101,6 +117,8 @@ input[type=number]{width:100%;height:44px;margin-top:4px;padding:0 12px;backgrou
 const RECIPE = {2:1, 3:2, 4:2, 5:3, 6:4, 7:5};
 const TIERS = [2,3,4,5,6,7];
 const FOCUS = 59; // bono de producción del foco: 18 + 40 + 59 = 117 % -> devolución 53,9 %
+const AXE = {bar:16, wood:8};
+const AXE_TIERS = [3,4,5,6,7,8];
 const KEY = 'albion-fundicion';
 
 const $ = id => document.getElementById(id);
@@ -108,7 +126,8 @@ const fmt = (n, d = 0) => n.toLocaleString('es', {useGrouping:'always', maximumF
 const int = id => Math.max(0, Math.floor(Number($(id).value) || 0));
 const pct = id => Math.max(0, Number($(id).value) || 0);
 const bars = n => `${fmt(n)} ${n === 1 ? 'lingote' : 'lingotes'}`;
-const tier = (kind, t) => `<span class="tier" style="--c:var(--t${t})"><i class="ico ${kind}"></i>${kind === 'ore' ? 'Mineral' : 'Lingote'} T${t}</span>`;
+const NAMES = {ore:'Mineral', bar:'Lingote', wood:'Tablas', axe:'Hacha'};
+const tier = (kind, t) => `<span class="tier" style="--c:var(--t${t})"><i class="ico ${kind}"></i>${NAMES[kind]} T${t}</span>`;
 const row = (have, haveT, need, needT, id) => `<div class="conv">
   <label>${tier(have, haveT)} que tengo<input type="number" min="0" step="1" inputmode="numeric" id="${id}" placeholder="0"></label>
   ${needT < 2 ? '<p class="none">No necesita lingotes</p>'
@@ -118,12 +137,28 @@ const row = (have, haveT, need, needT, id) => `<div class="conv">
 $('conv-b').innerHTML = TIERS.slice(1).map(t => row('bar', t-1, 'ore', t, 'hb'+(t-1))).join('');
 $('conv-o').innerHTML = TIERS.map(t => row('ore', t, 'bar', t-1, 'ho'+t)).join('');
 
+const axeIn = (id, label, ph) => `<label>${label}<input type="number" min="0" step="1" inputmode="numeric" id="${id}" placeholder="${ph}"></label>`;
+const axeOut = (id, kind, label, t) => `<div class="buy"><span class="muted" style="--c:var(--t${t})"><i class="ico ${kind}"></i>${label}</span><output class="need" id="${id}"></output></div>`;
+$('axe-rows').innerHTML = AXE_TIERS.map(t => `<div class="axerow"><h2>${tier('axe', t)}</h2>
+  ${axeIn('ab'+t, 'Tengo lingotes', 0)}${axeIn('aw'+t, 'Tengo tablas', 0)}${axeIn('an'+t, 'Quiero hachas', 'Justo')}
+  ${axeOut('ab'+t+'-buy', 'bar', 'Comprar lingotes', t)}${axeOut('aw'+t+'-buy', 'wood', 'Comprar tablas', t)}
+  <output class="made" id="a${t}-made"></output></div>`).join('');
+
+// Sin objetivo: el menor número de hachas que gasta todo lo que hay.
+function planAxes(bar, wood, goal) {
+  const n = goal || Math.max(Math.ceil(bar / AXE.bar), Math.ceil(wood / AXE.wood));
+  const db = n * AXE.bar - bar, dw = n * AXE.wood - wood;
+  return {n, buyBar: Math.max(0, db), buyWood: Math.max(0, dw), leftBar: Math.max(0, -db), leftWood: Math.max(0, -dw)};
+}
+
 let tab = 'c';
 
 function render() {
   const refine = tab === 'r';
-  for (const k of ['c','r']) $('tab-'+k).setAttribute('aria-selected', k === tab);
-  $('panel').setAttribute('aria-labelledby', 'tab-'+tab);
+  for (const k of ['c','r','h']) $('tab-'+k).setAttribute('aria-selected', k === tab);
+  $('panel').hidden = tab === 'h';
+  $('axes').hidden = tab !== 'h';
+  if (tab !== 'h') $('panel').setAttribute('aria-labelledby', 'tab-'+tab);
   $('bonus').hidden = !refine;
   for (const k of ['b','o']) $('conv-'+k).hidden = !$('kind-'+k).checked;
 
@@ -157,6 +192,14 @@ function render() {
     $(o+'-made').innerHTML = !haveOre ? '' : n ? made(t, n, haveOre % RECIPE[t]) : `Mínimo ${RECIPE[t]} minerales`;
   }
 
+  for (const t of AXE_TIERS) {
+    const a = planAxes(int('ab'+t), int('aw'+t), int('an'+t));
+    $('ab'+t+'-buy').textContent = fmt(a.buyBar);
+    $('aw'+t+'-buy').textContent = fmt(a.buyWood);
+    const left = [a.leftBar && bars(a.leftBar), a.leftWood && `${fmt(a.leftWood)} ${a.leftWood === 1 ? 'tabla' : 'tablas'}`].filter(Boolean);
+    $('a'+t+'-made').innerHTML = !a.n ? '' : `<span>Fabricas <b>${fmt(a.n)} ${a.n === 1 ? 'hacha' : 'hachas'} T${t}</b> con ${bars(a.n * AXE.bar)} y ${fmt(a.n * AXE.wood)} tablas. ${left.length ? 'Te sobran ' + left.join(' y ') + '.' : 'No sobra nada.'}</span>`;
+  }
+
   const d = {tab};
   document.querySelectorAll('input').forEach(e => d[e.id] = /radio|checkbox/.test(e.type) ? e.checked : e.value);
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch {}
@@ -168,10 +211,10 @@ document.querySelectorAll('input').forEach(e => {
   if (!(e.id in saved)) return;
   if (/radio|checkbox/.test(e.type)) e.checked = saved[e.id]; else e.value = saved[e.id];
 });
-if (saved.tab === 'r') tab = 'r';
+if (['r','h'].includes(saved.tab)) tab = saved.tab;
 
 document.addEventListener('input', render);
-for (const k of ['c','r']) $('tab-'+k).onclick = () => { tab = k; render(); };
+for (const k of ['c','r','h']) $('tab-'+k).onclick = () => { tab = k; render(); };
 render();
 </script>
 </body>
